@@ -9,9 +9,11 @@ import '../../models/category.dart';
 import '../../models/sidebar_section.dart';
 import '../../models/tag_search_result.dart';
 import '../../pages/sidebar_section_edit_page.dart';
+import '../../pages/sidebar_visibility_settings_page.dart';
 import '../../providers/discourse_providers.dart';
 import '../../providers/pinned_categories_provider.dart';
 import '../../providers/sidebar_sections_provider.dart';
+import '../../providers/sidebar_visibility_provider.dart';
 import '../../utils/sidebar_link_router.dart';
 import '../common/emoji_text.dart';
 import '../../utils/font_awesome_helper.dart';
@@ -530,6 +532,16 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
                     onChanged: (v) => setState(() => _showTags = v),
                   ),
                   const Spacer(),
+                  IconButton(
+                    icon: const Icon(Symbols.tune_rounded, size: 20),
+                    tooltip: '自定义侧边栏显示',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _closeAndPush(
+                      SidebarVisibilitySettingsPage(
+                        initialTab: _showTags ? 1 : 0,
+                      ),
+                    ),
+                  ),
                   if (!_showTags && pinnedIds.isNotEmpty)
                     IconButton(
                       icon: const Icon(Symbols.edit_rounded, size: 20),
@@ -559,6 +571,7 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
     CategoryNotificationLevel? Function(Category) levelFor,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
+    final visibility = ref.watch(sidebarVisibilityProvider);
     return categoriesAsync.when(
       loading: () => const Center(child: LoadingSpinner()),
       error: (_, _) => Center(child: Text(S.current.common_loadFailed)),
@@ -582,6 +595,9 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
             topLevel.add(c);
           }
         }
+        final visibleTopLevel = topLevel
+            .where((c) => visibility.isCategoryVisible(c.id))
+            .toList();
 
         Widget rowFor(
           Category category, {
@@ -638,7 +654,7 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
               onCreate: () => _closeAndPush(const SidebarSectionEditPage()),
             ),
             // —— 收藏区（点行切首页对应分类 tab，无展开语义）——
-            if (pinned.isNotEmpty) ...[
+            if (visibility.showPinnedCategories && pinned.isNotEmpty) ...[
               _SectionLabel(text: S.current.category_myCategories),
               for (final category in pinned)
                 _CategoryRow(
@@ -659,18 +675,31 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
               const SizedBox(height: 12),
             ],
             // —— 全部分类区（父子分组，子分类默认折叠）——
-            _SectionLabel(text: S.current.category_allCategories),
-            for (final parent in topLevel) ...[
-              rowFor(
-                parent,
-                indent: false,
-                children: childrenOf[parent.id] ?? const [],
-              ),
-              if (_expandedIds.contains(parent.id)) ...[
-                // 首行「全部话题」= 父分类自身聚合页入口
-                allTopicsRowFor(parent),
-                for (final child in childrenOf[parent.id] ?? const [])
-                  rowFor(child, indent: true),
+            if (visibility.showAllCategories && visibleTopLevel.isNotEmpty) ...[
+              _SectionLabel(text: S.current.category_allCategories),
+              for (final parent in visibleTopLevel) ...[
+                () {
+                  final visibleChildren = (childrenOf[parent.id] ?? const [])
+                      .where((c) => visibility.isCategoryVisible(c.id))
+                      .toList();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      rowFor(
+                        parent,
+                        indent: false,
+                        children: visibleChildren,
+                      ),
+                      if (_expandedIds.contains(parent.id) &&
+                          visibleChildren.isNotEmpty) ...[
+                        // 首行「全部话题」= 父分类自身聚合页入口
+                        allTopicsRowFor(parent),
+                        for (final child in visibleChildren)
+                          rowFor(child, indent: true),
+                      ],
+                    ],
+                  );
+                }(),
               ],
             ],
           ],
@@ -684,6 +713,7 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
   /// 列表）。顶部搜索框本地过滤；行式排布 + 热度条（组内相对榜首）。
   Widget _buildTagsList() {
     final colorScheme = Theme.of(context).colorScheme;
+    final visibility = ref.watch(sidebarVisibilityProvider);
     final groupsAsync = ref.watch(siteTagGroupsProvider);
     return groupsAsync.when(
       loading: () => const Center(child: LoadingSpinner()),
@@ -693,19 +723,19 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
           return Center(child: Text(S.current.tag_noTags));
         }
 
-        // 本地过滤（name/text 都匹配；标签量级几百，逐帧过滤无压力）
-        final query = _tagQuery.trim().toLowerCase();
+        // 本地过滤（自定义隐藏 + name/text 搜索匹配；标签量级几百，逐帧过滤无压力）
+        final query = visibility.showTagSearch
+            ? _tagQuery.trim().toLowerCase()
+            : '';
         final filtered = <SiteTagGroup>[];
         for (final group in groups) {
-          final tags = query.isEmpty
-              ? group.tags
-              : group.tags
-                    .where(
-                      (t) =>
-                          t.name.toLowerCase().contains(query) ||
-                          t.text.toLowerCase().contains(query),
-                    )
-                    .toList();
+          if (!visibility.isTagGroupVisible(group.name)) continue;
+          final tags = group.tags.where((t) {
+            if (!visibility.isTagVisible(t.name)) return false;
+            if (query.isEmpty) return true;
+            return t.name.toLowerCase().contains(query) ||
+                t.text.toLowerCase().contains(query);
+          }).toList();
           if (tags.isNotEmpty) {
             filtered.add(SiteTagGroup(name: group.name, tags: tags));
           }
@@ -776,55 +806,58 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
         return Column(
           children: [
             // —— 搜索框：本地过滤，胶囊形与首页搜索同族 ——
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-              child: SizedBox(
-                height: 40,
-                child: TextField(
-                  controller: _tagQueryController,
-                  onChanged: (v) => setState(() => _tagQuery = v),
-                  style: const TextStyle(fontSize: 14),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: S.current.tag_searchHint,
-                    hintStyle: TextStyle(
-                      fontSize: 14,
-                      color: colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.7,
+            if (visibility.showTagSearch)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                child: SizedBox(
+                  height: 40,
+                  child: TextField(
+                    controller: _tagQueryController,
+                    onChanged: (v) => setState(() => _tagQuery = v),
+                    style: const TextStyle(fontSize: 14),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: S.current.tag_searchHint,
+                      hintStyle: TextStyle(
+                        fontSize: 14,
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
-                    ),
-                    prefixIcon: Icon(
-                      Symbols.search_rounded,
-                      size: 20,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    suffixIcon: _tagQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Symbols.close_rounded, size: 18),
-                            color: colorScheme.onSurfaceVariant,
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () {
-                              _tagQueryController.clear();
-                              setState(() => _tagQuery = '');
-                            },
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: colorScheme.surfaceContainerHighest.withValues(
-                      alpha: 0.5,
-                    ),
-                    contentPadding: EdgeInsets.zero,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide.none,
+                      prefixIcon: Icon(
+                        Symbols.search_rounded,
+                        size: 20,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      suffixIcon: _tagQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Symbols.close_rounded, size: 18),
+                              color: colorScheme.onSurfaceVariant,
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () {
+                                _tagQueryController.clear();
+                                setState(() => _tagQuery = '');
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.5,
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
             // —— 组导航：横滑 chip 条，点击直达该组；滚动反向跟随
             // 高亮（联系人索引条的横版）——
-            if (showGroupLabels && filtered.length > 1)
+            if (visibility.showTagGroupNav &&
+                showGroupLabels &&
+                filtered.length > 1)
               SizedBox(
                 height: 34,
                 child: ValueListenableBuilder<int>(
@@ -902,23 +935,37 @@ class _SidebarSectionsBlockState extends ConsumerState<_SidebarSectionsBlock> {
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider).value;
     if (user == null) return const SizedBox.shrink();
-    final sections = (ref.watch(sidebarSectionsProvider).value ?? const [])
+    final visibility = ref.watch(sidebarVisibilityProvider);
+    final rawSections = (ref.watch(sidebarSectionsProvider).value ?? const [])
         .where((section) => !section.isCommunity && section.links.isNotEmpty)
         .toList();
+    final visibleSections = <({SidebarSection section, List<SidebarSectionLink> links})>[];
+    for (final section in rawSections) {
+      if (!visibility.isSectionVisible(section.id)) continue;
+      final links = section.links
+          .where((link) => visibility.isLinkVisible(section.id, link))
+          .toList();
+      if (links.isNotEmpty) {
+        visibleSections.add((section: section, links: links));
+      }
+    }
+    if (visibleSections.isEmpty && !visibility.showNewSectionButton) {
+      return const SizedBox.shrink();
+    }
     final colorScheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final section in sections) ...[
+        for (final entry in visibleSections) ...[
           Row(
             children: [
-              Expanded(child: _SectionLabel(text: section.title)),
-              if (section.canEdit(isAdmin: user.admin))
+              Expanded(child: _SectionLabel(text: entry.section.title)),
+              if (entry.section.canEdit(isAdmin: user.admin))
                 IconButton(
                   tooltip: S.current.sidebarSection_editSection,
                   visualDensity: VisualDensity.compact,
                   iconSize: 18,
-                  onPressed: () => widget.onEdit(section),
+                  onPressed: () => widget.onEdit(entry.section),
                   icon: Icon(
                     Symbols.edit_rounded,
                     color: colorScheme.onSurfaceVariant,
@@ -926,19 +973,21 @@ class _SidebarSectionsBlockState extends ConsumerState<_SidebarSectionsBlock> {
                 ),
             ],
           ),
-          for (final link in section.links)
+          for (final link in entry.links)
             _SidebarLinkRow(link: link, onTap: () => widget.onOpenLink(link)),
           const SizedBox(height: 12),
         ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: widget.onCreate,
-            icon: const Icon(Symbols.add_rounded, size: 18),
-            label: Text(S.current.sidebarSection_newSection),
+        if (visibility.showNewSectionButton) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: widget.onCreate,
+              icon: const Icon(Symbols.add_rounded, size: 18),
+              label: Text(S.current.sidebarSection_newSection),
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
+          const SizedBox(height: 4),
+        ],
       ],
     );
   }
