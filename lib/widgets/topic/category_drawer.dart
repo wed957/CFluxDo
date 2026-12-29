@@ -270,8 +270,8 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
   /// 已展开子分类的父分类 id 集合（默认全收起）
   final Set<int> _expandedIds = {};
 
-  /// 当前页签：false = 分类，true = 标签
-  bool _showTags = false;
+  /// 当前页签：true = 标签（默认），false = 分类
+  bool _showTags = true;
 
   /// 标签搜索词（本地过滤 /tags.json 全量数据，无需请求）
   final TextEditingController _tagQueryController = TextEditingController();
@@ -522,7 +522,7 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // —— 头部：分类 ⇄ 标签 页签切换（编辑铅笔只属于分类页）——
+            // —— 头部：标签 ⇄ 分类 页签切换（编辑铅笔只属于分类页）——
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
               child: Row(
@@ -538,7 +538,7 @@ class _CategoryDrawerState extends ConsumerState<CategoryDrawer> {
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _closeAndPush(
                       SidebarVisibilitySettingsPage(
-                        initialTab: _showTags ? 1 : 0,
+                        initialTab: _showTags ? 0 : 1,
                       ),
                     ),
                   ),
@@ -1463,7 +1463,7 @@ class _TagRow extends StatelessWidget {
   }
 }
 
-/// 抽屉头部的「分类 ⇄ 标签」分段切换（M3 connected button group 简
+/// 抽屉头部的「标签 ⇄ 分类」分段切换（M3 connected button group 简
 /// 化版：胶囊底 + 滑动选中块）
 class _DrawerTabSwitcher extends StatelessWidget {
   const _DrawerTabSwitcher({required this.showTags, required this.onChanged});
@@ -1510,9 +1510,9 @@ class _DrawerTabSwitcher extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          tab(S.current.category_categories, !showTags, () => onChanged(false)),
-          const SizedBox(width: 14),
           tab(S.current.tag_tabTags, showTags, () => onChanged(true)),
+          const SizedBox(width: 14),
+          tab(S.current.category_categories, !showTags, () => onChanged(false)),
         ],
       );
     }
@@ -1554,12 +1554,12 @@ class _DrawerTabSwitcher extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          segment(S.current.tag_tabTags, showTags, () => onChanged(true)),
           segment(
             S.current.category_categories,
             !showTags,
             () => onChanged(false),
           ),
-          segment(S.current.tag_tabTags, showTags, () => onChanged(true)),
         ],
       ),
     );

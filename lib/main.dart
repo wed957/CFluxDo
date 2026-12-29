@@ -62,8 +62,6 @@ import 'services/startup/startup_timeline.dart';
 import 'services/session/session_token_diagnostics.dart';
 import 'services/site_context.dart';
 import 'config/forum_site.dart';
-import 'services/update_service.dart';
-import 'services/update_checker_helper.dart';
 import 'package:fluxdo_render/fluxdo_render.dart'
     show FlattenCache, FoldShiftHook, ParagraphLayoutCache;
 
@@ -1167,19 +1165,9 @@ class _MainPageState extends ConsumerState<MainPage>
     );
   }
 
-  Future<void> _autoCheckUpdate() async {
-    final prefs = ref.read(sharedPreferencesProvider);
-    final updateService = UpdateService(prefs: prefs);
-    await UpdateCheckerHelper.checkUpdateOnStartup(context, updateService);
-  }
-
   Future<void> _runStartupUiTasks() async {
-    // 本地优选的隐私说明最先弹：它决定连接方式，且要避开更新弹窗叠弹。
+    // 本地优选的隐私说明最先弹：它决定连接方式。
     await _maybeShowCfSelectNotice();
-    if (!mounted) return;
-
-    // 启动弹窗先于剪贴板提示，避免 SnackBar 被弹窗遮挡后仍被记为已提示。
-    await _autoCheckUpdate();
     if (!mounted) return;
 
     if (Platform.isAndroid) {

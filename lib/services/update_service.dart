@@ -105,10 +105,8 @@ class UpdateService {
       : _dio = dio ?? Dio(),
         _prefs = prefs;
 
-  /// 获取自动检查更新设置
-  bool getAutoCheckUpdate() {
-    return _prefs?.getBool(_autoCheckUpdateKey) ?? true;
-  }
+  /// 获取自动检查更新设置（自定义构建已禁用更新检测）
+  bool getAutoCheckUpdate() => false;
 
   /// 获取自定义 GitHub 反代前缀（空字符串表示未配置，直连）
   static Future<String> getGithubProxy() async {
@@ -188,22 +186,8 @@ class UpdateService {
     return null;
   }
 
-  /// 自动检查更新（应用启动时调用）
-  ///
-  /// 如果设置中禁用了自动检查，则不执行
-  /// 返回 [UpdateInfo] 如果有更新，否则返回 null
-  Future<UpdateInfo?> autoCheckUpdate() async {
-    if (!getAutoCheckUpdate()) return null;
-
-    try {
-      // 自动检查使用缓存
-      final updateInfo = await checkForUpdate(useCache: true);
-      return updateInfo.hasUpdate ? updateInfo : null;
-    } catch (e) {
-      // 自动检查失败时静默处理
-      return null;
-    }
-  }
+  /// 自动检查更新（自定义构建已禁用更新检测，固定返回 null）
+  Future<UpdateInfo?> autoCheckUpdate() async => null;
 
   /// 检查更新
   ///

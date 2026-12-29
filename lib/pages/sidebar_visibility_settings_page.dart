@@ -17,7 +17,7 @@ import 'sidebar_section_edit_page.dart' show SidebarLinkIcon;
 class SidebarVisibilitySettingsPage extends ConsumerStatefulWidget {
   const SidebarVisibilitySettingsPage({super.key, this.initialTab = 0});
 
-  /// 0 = 分类页，1 = 标签页
+  /// 0 = 标签页，1 = 分类页
   final int initialTab;
 
   @override
@@ -65,15 +65,15 @@ class _SidebarVisibilitySettingsPageState
           ],
           bottom: const TabBar(
             tabs: [
-              Tab(text: '分类'),
               Tab(text: '标签'),
+              Tab(text: '分类'),
             ],
           ),
         ),
         body: TabBarView(
           children: [
-            _buildCategoriesTab(context, visibility, notifier),
             _buildTagsTab(context, visibility, notifier),
+            _buildCategoriesTab(context, visibility, notifier),
           ],
         ),
       ),
