@@ -9,7 +9,7 @@ import '../providers/discourse_providers.dart';
 import '../providers/sidebar_sections_provider.dart';
 import '../providers/sidebar_visibility_provider.dart';
 import '../utils/number_utils.dart';
-import '../utils/sidebar_link_router.dart';
+import 'sidebar_section_edit_page.dart' show SidebarLinkIcon;
 
 /// 侧边栏自定义显示/隐藏设置页：
 /// 覆盖分类页（资源等自定义分区及子链接、新建分区按钮、我的分类、全部分类及子分类）
