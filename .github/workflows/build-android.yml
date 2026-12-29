@@ -63,6 +63,17 @@ jobs:
         with:
           tool: cargo-ndk
 
+      - name: Cache Rust dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/doh_proxy/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('core/doh_proxy/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -84,6 +95,7 @@ jobs:
         run: |
           dart tool/flutterw.dart build apk --release \
             --target-platform android-arm64 \
+            --android-skip-build-dependency-validation \
             --build-name "${BUILD_NAME}" \
             --build-number "${BUILD_NUMBER}"
           mkdir -p dist
