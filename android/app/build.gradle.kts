@@ -43,6 +43,9 @@ val hasReleaseSigning =
     releaseStorePassword != null &&
     releaseStoreFile?.exists() == true
 val releaseBuildSigningName = if (hasReleaseSigning) "release" else "debug"
+if (System.getenv("REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true) && !hasReleaseSigning) {
+    error("REQUIRE_RELEASE_SIGNING=true but Android release signing configuration is incomplete")
+}
 
 println(
     if (hasReleaseSigning) {
